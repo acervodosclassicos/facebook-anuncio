@@ -4,10 +4,17 @@ import { createServer as createViteServer } from "vite";
 import { createClient } from "@supabase/supabase-js";
 import rateLimit from "express-rate-limit";
 import helmet from "helmet";
-import { generateOgImage } from "./src/lib/og-image";
+import dotenv from "dotenv";
+
+dotenv.config();
 
 async function startServer() {
   const app = express();
+  
+  // Trust proxy is required when running behind a reverse proxy (like Cloud Run or AI Studio)
+  // so that req.protocol and req.get('host') return the correct public values.
+  app.set("trust proxy", 1);
+  
   const PORT = 3000;
 
   // Supabase for server-side dynamic meta tags
@@ -15,20 +22,6 @@ async function startServer() {
   const supabaseAnonKey = process.env.VITE_SUPABASE_ANON_KEY;
   const supabase = supabaseUrl && supabaseAnonKey ? createClient(supabaseUrl, supabaseAnonKey) : null;
 
-  // Load font for Satori
-  let fontBuffer: ArrayBuffer | null = null;
-  try {
-    const fs = await import('fs');
-    // For production, we could load a local file, but fetching is easy if it's reliable.
-    // Or we can just use a local font if we download it.
-    // Let's fetch from a reliable CDN
-    const fontResponse = await fetch('https://github.com/rsms/inter/raw/master/docs/font-files/Inter-Regular.woff');
-    if (fontResponse.ok) {
-      fontBuffer = await fontResponse.arrayBuffer();
-    }
-  } catch (e) {
-    console.error("Failed to load font", e);
-  }
 
   // Rate Limiting
   const limiter = rateLimit({
@@ -74,30 +67,6 @@ async function startServer() {
     res.send(`<?xml version="1.0" encoding="UTF-8"?>\\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</urlset>`);
   });
 
-  // GET /api/og/:slug
-  app.get('/api/og/:slug', async (req, res) => {
-    if (!supabase || !fontBuffer) return res.status(500).send("Server config or font missing");
-    try {
-      const slug = req.params.slug;
-      const { data: ad } = await supabase
-        .from('ads')
-        .select(`*, images:ad_images(url), category:categories(name)`)
-        .eq('slug', slug)
-        .single();
-      
-      if (!ad) return res.status(404).send("Not found");
-      
-      const pngBuffer = await generateOgImage(ad, fontBuffer);
-      
-      res.setHeader('Content-Type', 'image/jpeg'); // We can serve it as jpeg or png depending on the actual buffer
-      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-      res.send(Buffer.from(pngBuffer));
-    } catch (e) {
-      console.error("OG Image error:", e);
-      res.status(500).send("Error generating image");
-    }
-  });
-
   // Dynamic Open Graph handler for ads
   const handleDynamicOg = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     const match = req.path.startsWith("/anuncio/") ? [req.path, req.path.split("/")[2]] : null;
@@ -124,8 +93,8 @@ async function startServer() {
       const baseUrl = `https://${req.get('host')}`;
       const url = `${baseUrl}/anuncio/${ad.slug}`;
       
-      // Use our dynamic OG image endpoint. Add updated_at as query to bust cache on update
-      const ogImageUrl = `${baseUrl}/api/og/${ad.slug}?v=${new Date(ad.updated_at).getTime()}`;
+      // Use the ad's first image for Open Graph
+      const ogImageUrl = (ad.images && ad.images.length > 0) ? ad.images[0].url : `${baseUrl}/og-default.jpg`;
       const title = `${ad.title} | Acervo dos Clássicos`;
       const description = ad.description?.substring(0, 160) || "Peças originais com nota fiscal para o seu clássico.";
       const price = ad.show_price && ad.price ? ad.price : 0;

@@ -166,7 +166,7 @@ export default function AdDetails() {
         </div>
 
         {/* Action Button */}
-        <div className="flex-none mt-auto pb-2">
+        <div className="flex-none mt-auto pb-2 flex flex-col gap-3">
           <button
             onClick={handleWhatsAppClick}
             className="w-full bg-[#25D366] text-white py-5 rounded-xl flex items-center justify-center gap-3 hover:bg-[#1ebd57] transition-transform active:scale-95 shadow-[0_0_20px_rgba(37,211,102,0.2)]"
@@ -174,6 +174,9 @@ export default function AdDetails() {
             <MessageCircle className="w-7 h-7" />
             <span className="text-lg md:text-xl uppercase tracking-wide font-black">Negociar no WhatsApp</span>
           </button>
+          <div className="text-center text-[10px] text-text-muted/60 uppercase tracking-widest font-mono">
+            Todos direitos reservados Acervo dos Clássicos 2026
+          </div>
         </div>
       </div>
     </>
